@@ -1,70 +1,107 @@
+<img src="docs/images/banner.png" alt="Baboons: a Khmer voice with feeling" width="100%">
+
 # Baboons-TTS
 
-A Khmer voice that changes its melody with what it is saying. It is a new model built on
-[StyleTTS 2](https://github.com/yl4579/StyleTTS2), and it starts from what we learned while
-building [Samleng-TTS](https://github.com/tangheng05/samleng-tts).
+[![CI](https://github.com/tangheng05/baboons-tts/actions/workflows/ci.yml/badge.svg)](https://github.com/tangheng05/baboons-tts/actions/workflows/ci.yml)
+[![Status: foundation](https://img.shields.io/badge/status-foundation-E8643C)](#roadmap)
+[![Built on StyleTTS 2](https://img.shields.io/badge/built%20on-StyleTTS%202-1D4FD8)](https://github.com/yl4579/StyleTTS2)
+[![License: MIT](https://img.shields.io/badge/license-MIT-A83A1E.svg)](LICENSE)
 
-**Status: foundation.** The text reader and the 2-hour pilot data are ready, and the Khmer PL-BERT
-trainer runs. The patched voice training has done one full step on a CPU, in its light setting. No
-Khmer voice exists yet, so there is nothing to listen to.
+Baboons is an open Khmer text-to-speech model in the making. Its goal is a voice whose melody fits what it says: a question sounds like a question, praise sounds happy, and a story sounds told.
+
+It is built on [StyleTTS 2](https://github.com/yl4579/StyleTTS2) and on everything we learned making [Samleng-TTS](https://github.com/tangheng05/samleng-tts), our small Khmer voice that runs in real time on a CPU.
+
+> **Status:** foundation. The text reader, the 2-hour pilot data and the training code are ready. No voice has been trained yet, so there is nothing to listen to.
 
 ## Why a second model
 
-Samleng is small and runs in real time on a CPU, but it learned one average way of speaking.
-StyleTTS 2 chooses a style for each sentence, or copies it from a short example clip. That should
-give questions, praise and stories their own melody. It is a bet, and a blind listening test
-against Samleng decides it.
+| | Samleng | Baboons |
+|---|---|---|
+| **Model** | VITS, small | StyleTTS 2, larger |
+| **Melody** | One average way of speaking | A style for each sentence, or copied from a short example clip |
+| **English inside Khmer** | Read from its spelling | Read from its pronunciation (IPA) |
+| **State** | Working, real time on a CPU | In training |
 
-## What Samleng taught us, and where it lives here
+Better melody is the goal, not yet a result. A blind listening test against Samleng decides it.
+
+## How it works
+
+```mermaid
+flowchart LR
+    T[Khmer and English text] --> R[Text reader: 178 symbols]
+    R --> B[Khmer PL-BERT]
+    B --> S[Style and melody]
+    E[Example clip, optional] --> S
+    R --> V[StyleTTS 2 voice]
+    S --> V
+    V --> A[24 kHz speech]
+```
+
+- **Text reader:** Khmer keeps its spelling, one symbol per character. English words become IPA, which the pretrained model already knows.
+- **Khmer PL-BERT:** the language model that lets the voice choose a melody from the text, taught to read Khmer.
+- **Situations:** every recording is labelled lively, calm, happy, serious, story or asking, so an example clip always matches its sentence. The pilot data is all lively; the others are still to be recorded.
+
+## What Samleng taught us
 
 | Lesson | In Baboons |
 |---|---|
-| A phonemizer's mistakes made the voice clearly worse than plain spelling | Khmer keeps its spelling, one symbol per character (`symbols.py`) |
-| English words inside Khmer were the weakest part (83% heard, teacher 97%) | English is written as IPA, which the pretrained model already speaks |
-| The voice needs about 3 audio frames per letter, or it swallows sounds | Lines spoken too fast are refused (`data.py`) |
-| Clean takes matter more than many takes | Only the best checked take of each sentence |
-| Words heard too rarely stay weak | Lines are chosen so every pair of sounds is heard often |
-| One lively style everywhere sounds flat | Every line carries a situation: lively, calm, happy, serious, story, asking |
-| A single score fooled us more than once | Three seeds, a retest on fresh seeds, then a native listener, blind |
-| Benchmark words in training text make scores meaningless | Samleng's text filter keeps them out before anything is recorded |
+| A phonemizer's mistakes made the voice clearly worse than plain spelling | Khmer is read as spelled |
+| English words inside Khmer were the weakest part: 83% heard, against 97% for the teacher | English is read as IPA |
+| With fewer than about 3 audio frames per letter, sounds get swallowed | Lines spoken too fast are refused |
+| Clean recordings matter more than many | Only the best checked take of each sentence is used |
+| Words heard too rarely stay weak | Lines are chosen so that every pair of sounds is heard often |
+| A single score misled us more than once | Three seeds, a retest on fresh seeds, then a native listener, blind |
 
-## Silent traps in the official training script
+## Roadmap
 
-`patches/styletts2.patch` turns these into errors or fixes them:
-
-- a PL-BERT for a new language is loaded, then overwritten by the English one in the checkpoint;
-- a batch that fails in the aligner is skipped without a word;
-- a batch with a clip under about a second is skipped too (now counted, and our data has none);
-- validation errors are hidden;
-- the text aligner's file does not open in current PyTorch (`weights.py` makes a clean copy).
-
-## Steps
-
-| | Step | Pass rule |
+| | Step | Done when |
 |---|---|---|
-| 1 | Text reader, data, training code | Tests pass, one real training step runs |
-| 2 | Khmer PL-BERT | Guesses hidden symbols of unseen Khmer far better than the English one |
-| 3 | Pilot voice on 2 hours of speech | Understandable Khmer, error close to Samleng's |
-| 4 | Recordings for each situation | A native listener hears the right mood |
-| 5 | Full training | Wins the blind test against Samleng |
-| 6 | Real time on a CPU | Faster than speech on a Mac mini |
+| ✅ | **Foundation:** text reader, pilot data, training code | Tests pass and one training step runs |
+| ⏳ | **Khmer PL-BERT** | It guesses hidden symbols in unseen Khmer far better than the English one |
+| | **Pilot voice** on 2 hours of speech | The Khmer is understandable, with an error close to Samleng's |
+| | **Recordings for each situation** | A native listener hears the right mood |
+| | **Full training** | It wins the blind test against Samleng |
+| | **Real time on a CPU** | It speaks faster than real time on a Mac mini |
 
-## Use
+## Quick start
+
+Needs [uv](https://docs.astral.sh/uv/). `MANIFEST` is the list of recordings that Samleng's [distillation pipeline](https://github.com/tangheng05/samleng-tts/blob/main/docs/pipeline.md) writes; the recordings themselves are not published.
 
 ```bash
+git clone https://github.com/tangheng05/baboons-tts && cd baboons-tts
 uv sync
-scripts/setup.sh                                  # official code + fixes + pretrained voice
+uv run pytest -q
+
+scripts/setup.sh   # StyleTTS 2 at a fixed commit, our patch, and its pretrained voice
+
 uv run python -m baboons.data MANIFEST data/pilot --samleng ../samleng-tts --hours 2
 uv run python -m baboons.corpus data/plbert.txt MANIFEST
 uv run python -m baboons.plbert data/plbert.txt runs/plbert --init third_party/voice/epochs_2nd_00020.pth
 ```
 
-The pilot then runs in `third_party/StyleTTS2` with `configs/pilot.yml`, on an NVIDIA GPU: the full
-recipe does not fit a 16 GB Mac. `scripts/light_trial.py` measures whether a lighter one does, with short
-pieces of speech and without the WavLM judge (`lambda_slm: 0`).
+The voice itself trains in `third_party/StyleTTS2` with [`configs/pilot.yml`](configs/pilot.yml). The full recipe needs an NVIDIA GPU; `scripts/light_trial.py` measures whether a lighter one fits a 16 GB Mac.
+
+## What the patch fixes
+
+The official fine-tuning script can waste a training run without a word. [`patches/styletts2.patch`](patches/styletts2.patch) and [`weights.py`](src/baboons/weights.py) fix that:
+
+- **Lost language model:** a PL-BERT for a new language is loaded, then overwritten by the English one in the checkpoint.
+- **Skipped batches:** a batch that fails in the aligner is dropped silently. It is now an error, and batches with too short a clip are counted.
+- **Hidden validation errors:** they are now shown.
+- **An old weights file:** the text aligner does not open in current PyTorch. We make a clean copy without running any code from it.
+- **Memory:** the WavLM judge and the discriminators can be switched off.
+
+## Project layout
+
+| Path | What it is |
+|---|---|
+| [`src/baboons/symbols.py`](src/baboons/symbols.py) | Text reader: Khmer spelling and English IPA to model symbols |
+| [`src/baboons/data.py`](src/baboons/data.py) | Picks, checks and exports the training clips |
+| [`src/baboons/corpus.py`](src/baboons/corpus.py), [`plbert.py`](src/baboons/plbert.py) | Reading material and training for the Khmer PL-BERT |
+| [`configs/`](configs), [`patches/`](patches), [`scripts/`](scripts) | Pilot settings, fixes to StyleTTS 2, setup and the memory trial |
 
 ## Credits
 
-StyleTTS 2 by Yinghao Aaron Li and others (MIT). Its pretrained voices ask that listeners are told
-the speech is synthetic, and that a voice is cloned only with its speaker's permission. The teacher
-recordings come from VoxCPM2 through Samleng-TTS. The code here is MIT.
+[StyleTTS 2](https://github.com/yl4579/StyleTTS2) is by Yinghao Aaron Li and others (MIT). Its pretrained voices ask that listeners are told the speech is synthetic, unless the speaker gave permission, and so will Baboons. The recordings come from [VoxCPM2](https://huggingface.co/openbmb/VoxCPM2) through Samleng-TTS, and pronunciations from the [CMU Pronouncing Dictionary](https://github.com/cmusphinx/cmudict).
+
+The code and artwork here are under the [MIT license](LICENSE).
