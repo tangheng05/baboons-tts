@@ -20,7 +20,7 @@ It is built on [StyleTTS 2](https://github.com/yl4579/StyleTTS2) and on everythi
 | **Model** | VITS, small | StyleTTS 2, larger |
 | **Melody** | One average way of speaking | A style for each sentence, or copied from a short example clip |
 | **English inside Khmer** | Read from its spelling | Read from its pronunciation (IPA) |
-| **State** | Working, real time on a CPU | In training |
+| **State** | Working, real time on a CPU | Foundation, no voice yet |
 
 Better melody is the goal, not yet a result. A blind listening test against Samleng decides it.
 
