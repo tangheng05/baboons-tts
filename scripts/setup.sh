@@ -10,6 +10,7 @@ if [[ ! -d $D ]]; then
   git -C $D.part checkout -q $COMMIT
   git -C $D.part apply ../../patches/styletts2.patch
   mv $D.part $D
+  uv run python -m baboons.weights $D/Utils/ASR/epoch_00080.pth
 fi
 W=third_party/voice/epochs_2nd_00020.pth
 if [[ ! -s $W ]]; then

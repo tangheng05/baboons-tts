@@ -149,7 +149,9 @@ def main() -> None:
     # Sentences without audio, for the training stage that listens to unseen text.
     used = {r["text"] for r in picked}
     unseen = [r["symbols"] for r in good if r["text"] not in used and len(r["symbols"]) >= 50]
-    (a.out / "unseen.txt").write_text("\n".join(unseen) + "\n", encoding="utf-8")
+    # The loader takes the second column only if the first names a .wav.
+    lines = "".join(f"unseen.wav|{x}|0\n" for x in unseen)
+    (a.out / "unseen.txt").write_text(lines, encoding="utf-8")
     hours = sum(r["seconds"] for r in kept) / 3600
     english = sum(bool(re.search("[A-Za-z]", r["text"])) for r in kept)
     print(f"{len(kept)} clips, {hours:.2f} h, {english} with English; {len(unseen)} unseen lines")

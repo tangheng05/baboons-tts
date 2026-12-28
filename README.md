@@ -5,8 +5,8 @@ A Khmer voice that changes its melody with what it is saying. It is a new model 
 building [Samleng-TTS](https://github.com/tangheng05/samleng-tts).
 
 **Status: foundation.** The text reader and the 2-hour pilot data are ready, and the Khmer PL-BERT
-trainer runs. The patched voice training has not run on a GPU yet and no Khmer voice exists, so
-there is nothing to listen to.
+trainer runs. The patched voice training has done one full step on a CPU, in its light setting. No
+Khmer voice exists yet, so there is nothing to listen to.
 
 ## Why a second model
 
@@ -35,7 +35,8 @@ against Samleng decides it.
 - a PL-BERT for a new language is loaded, then overwritten by the English one in the checkpoint;
 - a batch that fails in the aligner is skipped without a word;
 - a batch with a clip under about a second is skipped too (now counted, and our data has none);
-- validation errors are hidden.
+- validation errors are hidden;
+- the text aligner's file does not open in current PyTorch (`weights.py` makes a clean copy).
 
 ## Steps
 
@@ -58,8 +59,9 @@ uv run python -m baboons.corpus data/plbert.txt MANIFEST
 uv run python -m baboons.plbert data/plbert.txt runs/plbert --init third_party/voice/epochs_2nd_00020.pth
 ```
 
-The pilot then runs in `third_party/StyleTTS2` with `configs/pilot.yml`, on an NVIDIA GPU: 16 GB of
-Mac memory is not enough.
+The pilot then runs in `third_party/StyleTTS2` with `configs/pilot.yml`, on an NVIDIA GPU: the full
+recipe does not fit a 16 GB Mac. `scripts/light_trial.py` measures whether a lighter one does, with short
+pieces of speech and without the WavLM judge (`lambda_slm: 0`).
 
 ## Credits
 
