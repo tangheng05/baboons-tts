@@ -1,0 +1,14 @@
+__pycache__/
+.venv
+.DS_Store
+.env
+data/
+runs/
+third_party/
+*.wav
+*.flac
+*.pth
+*.t7
+*.pt
+.claude/
+CLAUDE.md

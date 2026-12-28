@@ -1,0 +1,40 @@
+[project]
+name = "baboons-tts"
+version = "0.1.0"
+description = "A Khmer voice on StyleTTS 2, taught by the clean recordings of Samleng-TTS"
+readme = "README.md"
+authors = [
+    { name = "Tang Heng", email = "76139625+tangheng05@users.noreply.github.com" }
+]
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11,<3.13"
+dependencies = [
+    "numpy>=2.0",
+    "pyyaml>=6.0",
+    "soundfile>=0.13",
+    "soxr>=0.5",
+    "torch>=2.8",
+    "transformers==4.57.6",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.0,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = ["pytest>=9", "ruff>=0.17"]
+
+[tool.uv.build-backend]
+module-name = "baboons"
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "C4", "RUF"]
+# RUF001-003: Khmer and IPA look "ambiguous" to ruff.
+ignore = ["E501", "RUF001", "RUF002", "RUF003"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,161 @@
+diff --git a/Modules/discriminators.py b/Modules/discriminators.py
+index 31a187a..c8d81b2 100644
+--- a/Modules/discriminators.py
++++ b/Modules/discriminators.py
+@@ -50,7 +50,7 @@ class SpecDiscriminator(nn.Module):
+ 
+         fmap = []
+         y = y.squeeze(1)
+-        y = stft(y, self.fft_size, self.shift_size, self.win_length, self.window.to(y.get_device()))
++        y = stft(y, self.fft_size, self.shift_size, self.win_length, self.window.to(y.device))
+         y = y.unsqueeze(1)
+         for i, d in enumerate(self.discriminators):
+             y = d(y)
+diff --git a/Modules/hifigan.py b/Modules/hifigan.py
+index e36f95a..11218c5 100644
+--- a/Modules/hifigan.py
++++ b/Modules/hifigan.py
+@@ -450,9 +450,9 @@ class Decoder(nn.Module):
+             downlist = [0, 3, 7, 15]
+             N_down = downlist[random.randint(0, 3)]
+             if F0_down:
+-                F0_curve = nn.functional.conv1d(F0_curve.unsqueeze(1), torch.ones(1, 1, F0_down).to('cuda'), padding=F0_down//2).squeeze(1) / F0_down
++                F0_curve = nn.functional.conv1d(F0_curve.unsqueeze(1), torch.ones(1, 1, F0_down).to(F0_curve.device), padding=F0_down//2).squeeze(1) / F0_down
+             if N_down:
+-                N = nn.functional.conv1d(N.unsqueeze(1), torch.ones(1, 1, N_down).to('cuda'), padding=N_down//2).squeeze(1)  / N_down
++                N = nn.functional.conv1d(N.unsqueeze(1), torch.ones(1, 1, N_down).to(N.device), padding=N_down//2).squeeze(1)  / N_down
+ 
+         
+         F0 = self.F0_conv(F0_curve.unsqueeze(1))
+diff --git a/Modules/istftnet.py b/Modules/istftnet.py
+index 7a8c509..b794c82 100644
+--- a/Modules/istftnet.py
++++ b/Modules/istftnet.py
+@@ -503,9 +503,9 @@ class Decoder(nn.Module):
+             downlist = [0, 3, 7, 15]
+             N_down = downlist[random.randint(0, 3)]
+             if F0_down:
+-                F0_curve = nn.functional.conv1d(F0_curve.unsqueeze(1), torch.ones(1, 1, F0_down).to('cuda'), padding=F0_down//2).squeeze(1) / F0_down
++                F0_curve = nn.functional.conv1d(F0_curve.unsqueeze(1), torch.ones(1, 1, F0_down).to(F0_curve.device), padding=F0_down//2).squeeze(1) / F0_down
+             if N_down:
+-                N = nn.functional.conv1d(N.unsqueeze(1), torch.ones(1, 1, N_down).to('cuda'), padding=N_down//2).squeeze(1)  / N_down
++                N = nn.functional.conv1d(N.unsqueeze(1), torch.ones(1, 1, N_down).to(N.device), padding=N_down//2).squeeze(1)  / N_down
+ 
+         
+         F0 = self.F0_conv(F0_curve.unsqueeze(1))
+diff --git a/Modules/slmadv.py b/Modules/slmadv.py
+index 11acb91..dcc3dbd 100644
+--- a/Modules/slmadv.py
++++ b/Modules/slmadv.py
+@@ -121,7 +121,7 @@ class SLMAdversarialLoss(torch.nn.Module):
+             # get ground truth clips
+             random_start = np.random.randint(0, mel_length_gt - mel_len)
+             y = waves[bib][(random_start * 2) * 300:((random_start+mel_len) * 2) * 300]
+-            wav.append(torch.from_numpy(y).to(ref_text.device))
++            wav.append(torch.from_numpy(y).float().to(ref_text.device))
+             
+             if len(wav) >= self.batch_percentage * len(waves): # prevent OOM due to longer lengths
+                 break
+diff --git a/train_finetune_accelerate.py b/train_finetune_accelerate.py
+index 4cfd95f..6460e4e 100644
+--- a/train_finetune_accelerate.py
++++ b/train_finetune_accelerate.py
+@@ -213,7 +213,9 @@ def main(config_path):
+     # load models if there is a model
+     if load_pretrained:
+         model, optimizer, start_epoch, iters = load_checkpoint(model,  optimizer, config['pretrained_model'],
+-                                    load_only_params=config.get('load_only_params', True))
++                                    load_only_params=config.get('load_only_params', True),
++                                    # keep our Khmer PL-BERT; the checkpoint would put the English one back
++                                    ignore_modules=['bert'] if config.get('load_only_params', True) else [])
+         
+     n_down = model.text_aligner.n_down
+ 
+@@ -249,6 +251,7 @@ def main(config_path):
+ 
+     for epoch in range(start_epoch, epochs):
+         running_loss = 0
++        skipped = 0
+         start_time = time.time()
+ 
+         _ = [model[key].eval() for key in model]
+@@ -282,8 +285,8 @@ def main(config_path):
+                 s2s_attn = s2s_attn.transpose(-1, -2)
+                 s2s_attn = s2s_attn[..., 1:]
+                 s2s_attn = s2s_attn.transpose(-1, -2)
+-            except:
+-                continue
++            except Exception as e:
++                raise RuntimeError('the aligner failed on a batch') from e
+ 
+             mask_ST = mask_from_lens(s2s_attn, input_lengths, mel_input_length // (2 ** n_down))
+             s2s_attn_mono = maximum_path(s2s_attn, mask_ST)
+@@ -373,7 +376,7 @@ def main(config_path):
+                 gt.append(mels[bib, :, (random_start * 2):((random_start+mel_len) * 2)])
+                 
+                 y = waves[bib][(random_start * 2) * 300:((random_start+mel_len) * 2) * 300]
+-                wav.append(torch.from_numpy(y).to(device))
++                wav.append(torch.from_numpy(y).float().to(device))
+                 
+                 # style reference (better to be different from the GT)
+                 random_start = np.random.randint(0, mel_length - mel_len_st)
+@@ -388,6 +391,7 @@ def main(config_path):
+             
+             
+             if gt.size(-1) < 80:
++                skipped += 1
+                 continue
+             
+             s = model.style_encoder(gt.unsqueeze(1))           
+@@ -463,8 +467,7 @@ def main(config_path):
+             running_loss += loss_mel.item()
+             accelerator.backward(g_loss)
+             if torch.isnan(g_loss):
+-                from IPython.core.debugger import set_trace
+-                set_trace()
++                raise RuntimeError('loss is NaN at step %d' % iters)
+ 
+             optimizer.step('bert_encoder')
+             optimizer.step('bert')
+@@ -547,6 +550,9 @@ def main(config_path):
+                         optimizer.step('wd')
+ 
+             iters = iters + 1
++            if iters >= config.get('max_steps', float('inf')):
++                logger.info('stopped at max_steps %d, mel loss %.4f' % (iters, running_loss / max(1, i % log_interval + 1)))
++                return
+             
+             if (i+1)%log_interval == 0:
+                 logger.info ('Epoch [%d/%d], Step [%d/%d], Loss: %.5f, Disc Loss: %.5f, Dur Loss: %.5f, CE Loss: %.5f, Norm Loss: %.5f, F0 Loss: %.5f, LM Loss: %.5f, Gen Loss: %.5f, Sty Loss: %.5f, Diff Loss: %.5f, DiscLM Loss: %.5f, GenLM Loss: %.5f, SLoss: %.5f, S2S Loss: %.5f, Mono Loss: %.5f'
+@@ -584,7 +590,7 @@ def main(config_path):
+                     batch = [b.to(device) for b in batch[1:]]
+                     texts, input_lengths, ref_texts, ref_lengths, mels, mel_input_length, ref_mels = batch
+                     with torch.no_grad():
+-                        mask = length_to_mask(mel_input_length // (2 ** n_down)).to('cuda')
++                        mask = length_to_mask(mel_input_length // (2 ** n_down)).to(device)
+                         text_mask = length_to_mask(input_lengths).to(texts.device)
+ 
+                         _, _, s2s_attn = model.text_aligner(mels, mask, texts)
+@@ -639,7 +645,7 @@ def main(config_path):
+ 
+                         gt.append(mels[bib, :, (random_start * 2):((random_start+mel_len) * 2)])
+                         y = waves[bib][(random_start * 2) * 300:((random_start+mel_len) * 2) * 300]
+-                        wav.append(torch.from_numpy(y).to(device))
++                        wav.append(torch.from_numpy(y).float().to(device))
+ 
+                     wav = torch.stack(wav).float().detach()
+ 
+@@ -677,10 +683,10 @@ def main(config_path):
+                     loss_f += (loss_F0).mean()
+ 
+                     iters_test += 1
+-                except:
+-                    continue
++                except Exception as e:
++                    raise RuntimeError('validation failed') from e
+ 
+-        print('Epochs:', epoch + 1)
++        print('Epochs:', epoch + 1, 'skipped batches:', skipped)
+         logger.info('Validation loss: %.3f, Dur loss: %.3f, F0 loss: %.3f' % (loss_test / iters_test, loss_align / iters_test, loss_f / iters_test) + '\n\n\n')
+         print('\n\n\n')
+         writer.add_scalar('eval/mel_loss', loss_test / iters_test, epoch + 1)
