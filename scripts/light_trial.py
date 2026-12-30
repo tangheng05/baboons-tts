@@ -28,7 +28,7 @@ SETTINGS = {
 LONGEST = 5.0  # seconds; whole clips go through the aligner and both style encoders
 
 
-def lists() -> None:
+def lists(out: Path) -> None:
     """Short clips only."""
     import soundfile as sf
 
@@ -36,7 +36,9 @@ def lists() -> None:
     for name in ("train", "val"):
         lines = (data / f"{name}.txt").read_text(encoding="utf-8").splitlines()
         short = [x for x in lines if sf.info(data / "wavs" / x.split("|")[0]).duration <= LONGEST]
-        (OUT / f"{name}.txt").write_text("\n".join(short) + "\n", encoding="utf-8")
+        if name == "val":
+            short = short[: len(short) // 2 * 2]  # validation fails on a batch of one clip
+        (out / f"{name}.txt").write_text("\n".join(short) + "\n", encoding="utf-8")
         print(name, len(short), "of", len(lines), "clips", flush=True)
 
 
@@ -53,18 +55,20 @@ def config(name: str, steps: int, plbert: str) -> Path:
     return f
 
 
-def run(name: str, steps: int, limit: int, plbert: str, cpu: bool) -> dict:
+def mac_env(cpu: bool) -> dict[str, str]:
     env = os.environ | {"PYTORCH_ENABLE_MPS_FALLBACK": "1"}
     # Stop at the GPU's recommended memory instead of swapping until the Mac crawls.
     env |= {"PYTORCH_MPS_HIGH_WATERMARK_RATIO": "1.0", "PYTORCH_MPS_LOW_WATERMARK_RATIO": "0.8"}
-    if cpu:
-        env["ACCELERATE_USE_CPU"] = "true"
+    return env | ({"ACCELERATE_USE_CPU": "true"} if cpu else {})
+
+
+def run(name: str, steps: int, limit: int, plbert: str, cpu: bool) -> dict:
     log = OUT / f"{name}.log"
     cmd = [sys.executable, "train_finetune_accelerate.py", "-p", str(config(name, steps, plbert))]
     with log.open("w") as f:
         try:
             code = subprocess.run(
-                cmd, cwd=CODE, env=env, stdout=f, stderr=f, timeout=limit
+                cmd, cwd=CODE, env=mac_env(cpu), stdout=f, stderr=f, timeout=limit
             ).returncode
         except subprocess.TimeoutExpired:
             code = "timeout"
@@ -91,7 +95,7 @@ def main() -> None:
     ap.add_argument("--plbert", default=str(CODE / "Utils" / "PLBERT"))
     a = ap.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
-    lists()
+    lists(OUT)
     if a.device_check:
         print(run("small", 1, 600, a.plbert, cpu=True))
         return

@@ -56,8 +56,24 @@ index 11acb91..dcc3dbd 100644
              
              if len(wav) >= self.batch_percentage * len(waves): # prevent OOM due to longer lengths
                  break
+diff --git a/optimizers.py b/optimizers.py
+index 032ae15..169f52e 100644
+--- a/optimizers.py
++++ b/optimizers.py
+@@ -22,10 +22,7 @@ class MultiOptimizer:
+ 
+     def load_state_dict(self, state_dict):
+         for key, val in state_dict:
+-            try:
+-                self.optimizers[key].load_state_dict(val)
+-            except:
+-                print("Unloaded %s" % key)
++            self.optimizers[key].load_state_dict(val)
+ 
+     def step(self, key=None, scaler=None):
+         keys = [key] if key is not None else self.keys
 diff --git a/train_finetune_accelerate.py b/train_finetune_accelerate.py
-index 4cfd95f..41999b7 100644
+index 4cfd95f..acb4669 100644
 --- a/train_finetune_accelerate.py
 +++ b/train_finetune_accelerate.py
 @@ -163,14 +163,21 @@ def main(config_path):
@@ -87,9 +103,20 @@ index 4cfd95f..41999b7 100644
      
      sampler = DiffusionSampler(
          model.diffusion.diffusion,
-@@ -213,7 +220,9 @@ def main(config_path):
-     # load models if there is a model
-     if load_pretrained:
+@@ -210,17 +217,24 @@ def main(config_path):
+             g['min_lr'] = 0
+             g['weight_decay'] = 1e-4
+         
+-    # load models if there is a model
+-    if load_pretrained:
++    # a run that was stopped goes on from its newest checkpoint
++    saved = sorted(f for f in os.listdir(log_dir) if f.startswith('epoch_2nd_') and f.endswith('.pth'))
++    if saved:
++        model, optimizer, start_epoch, iters = load_checkpoint(model, optimizer, osp.join(log_dir, saved[-1]),
++                                    load_only_params=False)
++        start_epoch += 1
++        print('Resuming from %s at epoch %d, step %d' % (saved[-1], start_epoch + 1, iters))
++    elif load_pretrained:
          model, optimizer, start_epoch, iters = load_checkpoint(model,  optimizer, config['pretrained_model'],
 -                                    load_only_params=config.get('load_only_params', True))
 +                                    load_only_params=config.get('load_only_params', True),
@@ -98,7 +125,14 @@ index 4cfd95f..41999b7 100644
          
      n_down = model.text_aligner.n_down
  
-@@ -249,6 +258,7 @@ def main(config_path):
+     best_loss = float('inf')  # best test loss
+     loss_train_record = list([])
+     loss_test_record = list([])
+-    iters = 0
+     
+     criterion = nn.L1Loss() # F0 loss (regression)
+     torch.cuda.empty_cache()
+@@ -249,6 +263,7 @@ def main(config_path):
  
      for epoch in range(start_epoch, epochs):
          running_loss = 0
@@ -106,7 +140,7 @@ index 4cfd95f..41999b7 100644
          start_time = time.time()
  
          _ = [model[key].eval() for key in model]
-@@ -282,8 +292,8 @@ def main(config_path):
+@@ -282,8 +297,8 @@ def main(config_path):
                  s2s_attn = s2s_attn.transpose(-1, -2)
                  s2s_attn = s2s_attn[..., 1:]
                  s2s_attn = s2s_attn.transpose(-1, -2)
@@ -117,7 +151,7 @@ index 4cfd95f..41999b7 100644
  
              mask_ST = mask_from_lens(s2s_attn, input_lengths, mel_input_length // (2 ** n_down))
              s2s_attn_mono = maximum_path(s2s_attn, mask_ST)
-@@ -373,7 +383,7 @@ def main(config_path):
+@@ -373,7 +388,7 @@ def main(config_path):
                  gt.append(mels[bib, :, (random_start * 2):((random_start+mel_len) * 2)])
                  
                  y = waves[bib][(random_start * 2) * 300:((random_start+mel_len) * 2) * 300]
@@ -126,7 +160,7 @@ index 4cfd95f..41999b7 100644
                  
                  # style reference (better to be different from the GT)
                  random_start = np.random.randint(0, mel_length - mel_len_st)
-@@ -388,6 +398,7 @@ def main(config_path):
+@@ -388,6 +403,7 @@ def main(config_path):
              
              
              if gt.size(-1) < 80:
@@ -134,7 +168,7 @@ index 4cfd95f..41999b7 100644
                  continue
              
              s = model.style_encoder(gt.unsqueeze(1))           
-@@ -400,7 +411,7 @@ def main(config_path):
+@@ -400,7 +416,7 @@ def main(config_path):
                  N_real = log_norm(gt.unsqueeze(1)).squeeze(1)
                  
                  y_rec_gt = wav.unsqueeze(1)
@@ -143,7 +177,7 @@ index 4cfd95f..41999b7 100644
  
                  wav = y_rec_gt
  
-@@ -412,17 +423,19 @@ def main(config_path):
+@@ -412,17 +428,19 @@ def main(config_path):
              loss_norm_rec = F.smooth_l1_loss(N_real, N_fake)
  
              optimizer.zero_grad()
@@ -169,7 +203,7 @@ index 4cfd95f..41999b7 100644
  
              loss_ce = 0
              loss_dur = 0
-@@ -463,8 +476,7 @@ def main(config_path):
+@@ -463,8 +481,7 @@ def main(config_path):
              running_loss += loss_mel.item()
              accelerator.backward(g_loss)
              if torch.isnan(g_loss):
@@ -179,7 +213,7 @@ index 4cfd95f..41999b7 100644
  
              optimizer.step('bert_encoder')
              optimizer.step('bert')
-@@ -547,6 +559,14 @@ def main(config_path):
+@@ -547,6 +564,14 @@ def main(config_path):
                          optimizer.step('wd')
  
              iters = iters + 1
@@ -194,7 +228,7 @@ index 4cfd95f..41999b7 100644
              
              if (i+1)%log_interval == 0:
                  logger.info ('Epoch [%d/%d], Step [%d/%d], Loss: %.5f, Disc Loss: %.5f, Dur Loss: %.5f, CE Loss: %.5f, Norm Loss: %.5f, F0 Loss: %.5f, LM Loss: %.5f, Gen Loss: %.5f, Sty Loss: %.5f, Diff Loss: %.5f, DiscLM Loss: %.5f, GenLM Loss: %.5f, SLoss: %.5f, S2S Loss: %.5f, Mono Loss: %.5f'
-@@ -584,7 +604,7 @@ def main(config_path):
+@@ -584,7 +609,7 @@ def main(config_path):
                      batch = [b.to(device) for b in batch[1:]]
                      texts, input_lengths, ref_texts, ref_lengths, mels, mel_input_length, ref_mels = batch
                      with torch.no_grad():
@@ -203,7 +237,7 @@ index 4cfd95f..41999b7 100644
                          text_mask = length_to_mask(input_lengths).to(texts.device)
  
                          _, _, s2s_attn = model.text_aligner(mels, mask, texts)
-@@ -639,7 +659,7 @@ def main(config_path):
+@@ -639,7 +664,7 @@ def main(config_path):
  
                          gt.append(mels[bib, :, (random_start * 2):((random_start+mel_len) * 2)])
                          y = waves[bib][(random_start * 2) * 300:((random_start+mel_len) * 2) * 300]
@@ -212,7 +246,7 @@ index 4cfd95f..41999b7 100644
  
                      wav = torch.stack(wav).float().detach()
  
-@@ -677,10 +697,10 @@ def main(config_path):
+@@ -677,10 +702,10 @@ def main(config_path):
                      loss_f += (loss_F0).mean()
  
                      iters_test += 1
@@ -226,3 +260,21 @@ index 4cfd95f..41999b7 100644
          logger.info('Validation loss: %.3f, Dur loss: %.3f, F0 loss: %.3f' % (loss_test / iters_test, loss_align / iters_test, loss_f / iters_test) + '\n\n\n')
          print('\n\n\n')
          writer.add_scalar('eval/mel_loss', loss_test / iters_test, epoch + 1)
+@@ -700,10 +725,15 @@ def main(config_path):
+                 'epoch': epoch,
+             }
+             save_path = osp.join(log_dir, 'epoch_2nd_%05d.pth' % epoch)
+-            torch.save(state, save_path)
++            torch.save(state, save_path + '.part')
++            os.replace(save_path + '.part', save_path)
++            if config.get('keep_checkpoints'):
++                saved = sorted(f for f in os.listdir(log_dir) if f.startswith('epoch_2nd_') and f.endswith('.pth'))
++                for f in saved[:-config['keep_checkpoints']]:
++                    os.remove(osp.join(log_dir, f))
+ 
+             # if estimate sigma, save the estimated simga
+-            if model_params.diffusion.dist.estimate_sigma_data:
++            if model_params.diffusion.dist.estimate_sigma_data and running_std:
+                 config['model_params']['diffusion']['dist']['sigma_data'] = float(np.mean(running_std))
+ 
+                 with open(osp.join(log_dir, osp.basename(config_path)), 'w') as outfile:

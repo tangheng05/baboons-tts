@@ -24,9 +24,28 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = ["pytest>=9", "ruff>=0.17"]
+train = [
+    "accelerate>=1.16.0",
+    "click>=8.5.1",
+    "einops>=0.8.2",
+    "einops-exts>=0.0.4",
+    "librosa>=0.11.0",
+    "matplotlib>=3.11.2",
+    "monotonic-align",
+    "munch>=4.0.0",
+    "pandas>=3.1.2",
+    "scipy>=1.17.1",
+    "tensorboard>=2.22.0",
+    "torchaudio>=2.11.1",
+    "tqdm>=4.70.2",
+    "typing-extensions>=4.16.0",
+]
 
 [tool.uv.build-backend]
 module-name = "baboons"
+
+[tool.uv.sources]
+monotonic-align = { git = "https://github.com/resemble-ai/monotonic_align.git", rev = "c6e5e6cb19882164027eb6e35118e841eed9298e" }
 
 [tool.ruff]
 line-length = 100
