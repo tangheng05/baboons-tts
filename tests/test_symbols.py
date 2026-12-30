@@ -39,3 +39,4 @@ def test_ids_match_the_pretrained_table():
 def test_words_missing_from_the_dictionary():
     assert english_ipa("webcam") == english_ipa("web") + english_ipa("cam")
     assert english_ipa("vlog") == "vlˈɔːɡ"
+    assert to_symbols("Covid litre pics prof remix")[1] == []

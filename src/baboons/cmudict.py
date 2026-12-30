@@ -18,9 +18,14 @@ PARTS = {
 }  # fmt: skip
 EXTRA = {
     "chatgpt": "CH AE1 T JH IY1 P IY1 T IY1",
+    "covid": "K OW1 V IH0 D",
     "emoji": "IH0 M OW1 JH IY0",
     "influencer": "IH1 N F L UW0 AH0 N S ER0",
+    "litre": "L IY1 T ER0",
+    "pics": "P IH1 K S",
+    "prof": "P R AA1 F",
     "ramen": "R AA1 M AH0 N",
+    "remix": "R IY1 M IH0 K S",
     "smoothie": "S M UW1 DH IY0",
     "unmute": "AH0 N M Y UW1 T",
     "vlog": "V L AO1 G",

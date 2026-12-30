@@ -50,6 +50,7 @@ flowchart LR
 | With fewer than about 3 audio frames per letter, sounds get swallowed | Lines spoken too fast are refused |
 | Clean recordings matter more than many | Only the best checked take of each sentence is used |
 | Words heard too rarely stay weak | Lines are chosen so that every pair of sounds is heard often |
+| The speech recognizer passed "noteses" for notes and "stock" for stop | A native listener judges English words, blind |
 | A single score misled us more than once | Three seeds, a retest on fresh seeds, then a native listener, blind |
 
 ## Roadmap
