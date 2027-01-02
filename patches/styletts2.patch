@@ -73,7 +73,7 @@ index 032ae15..169f52e 100644
      def step(self, key=None, scaler=None):
          keys = [key] if key is not None else self.keys
 diff --git a/train_finetune_accelerate.py b/train_finetune_accelerate.py
-index 4cfd95f..acb4669 100644
+index 4cfd95f..e184e7e 100644
 --- a/train_finetune_accelerate.py
 +++ b/train_finetune_accelerate.py
 @@ -163,14 +163,21 @@ def main(config_path):
@@ -213,7 +213,7 @@ index 4cfd95f..acb4669 100644
  
              optimizer.step('bert_encoder')
              optimizer.step('bert')
-@@ -547,6 +564,14 @@ def main(config_path):
+@@ -547,6 +564,16 @@ def main(config_path):
                          optimizer.step('wd')
  
              iters = iters + 1
@@ -222,13 +222,15 @@ index 4cfd95f..acb4669 100644
 +                    torch.mps.synchronize()
 +                gb = torch.mps.driver_allocated_memory() / 1e9 if device.type == 'mps' else torch.cuda.max_memory_allocated() / 1e9
 +                print('STEP %d at %.2f mel %.3f gb %.2f' % (iters, time.time(), float(loss_mel), gb), flush=True)
++                if device.type == 'mps' and gb > 0.9 * torch.mps.recommended_max_memory() / 1e9:
++                    torch.mps.empty_cache()
 +            if iters >= config.get('max_steps', float('inf')):
 +                logger.info('stopped at max_steps %d, mel loss %.4f' % (iters, running_loss / max(1, i % log_interval + 1)))
 +                return
              
              if (i+1)%log_interval == 0:
                  logger.info ('Epoch [%d/%d], Step [%d/%d], Loss: %.5f, Disc Loss: %.5f, Dur Loss: %.5f, CE Loss: %.5f, Norm Loss: %.5f, F0 Loss: %.5f, LM Loss: %.5f, Gen Loss: %.5f, Sty Loss: %.5f, Diff Loss: %.5f, DiscLM Loss: %.5f, GenLM Loss: %.5f, SLoss: %.5f, S2S Loss: %.5f, Mono Loss: %.5f'
-@@ -584,7 +609,7 @@ def main(config_path):
+@@ -584,7 +611,7 @@ def main(config_path):
                      batch = [b.to(device) for b in batch[1:]]
                      texts, input_lengths, ref_texts, ref_lengths, mels, mel_input_length, ref_mels = batch
                      with torch.no_grad():
@@ -237,7 +239,7 @@ index 4cfd95f..acb4669 100644
                          text_mask = length_to_mask(input_lengths).to(texts.device)
  
                          _, _, s2s_attn = model.text_aligner(mels, mask, texts)
-@@ -639,7 +664,7 @@ def main(config_path):
+@@ -639,7 +666,7 @@ def main(config_path):
  
                          gt.append(mels[bib, :, (random_start * 2):((random_start+mel_len) * 2)])
                          y = waves[bib][(random_start * 2) * 300:((random_start+mel_len) * 2) * 300]
@@ -246,7 +248,7 @@ index 4cfd95f..acb4669 100644
  
                      wav = torch.stack(wav).float().detach()
  
-@@ -677,10 +702,10 @@ def main(config_path):
+@@ -677,10 +704,10 @@ def main(config_path):
                      loss_f += (loss_F0).mean()
  
                      iters_test += 1
@@ -260,7 +262,7 @@ index 4cfd95f..acb4669 100644
          logger.info('Validation loss: %.3f, Dur loss: %.3f, F0 loss: %.3f' % (loss_test / iters_test, loss_align / iters_test, loss_f / iters_test) + '\n\n\n')
          print('\n\n\n')
          writer.add_scalar('eval/mel_loss', loss_test / iters_test, epoch + 1)
-@@ -700,10 +725,15 @@ def main(config_path):
+@@ -700,10 +727,15 @@ def main(config_path):
                  'epoch': epoch,
              }
              save_path = osp.join(log_dir, 'epoch_2nd_%05d.pth' % epoch)
